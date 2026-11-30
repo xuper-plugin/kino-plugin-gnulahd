@@ -3,7 +3,6 @@
   "name": "GnulaHD",
   "version": "0.1.0",
   "telemetry": true,
-  "discoverable": false,
   "apiVersion": 30,
   "entry": "plugin.js",
   "icon": "icon.png",

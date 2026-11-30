@@ -91,5 +91,9 @@
         }
       }
     }
+  },
+  "signature": {
+    "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
+    "value": "a8ebabb91245470b75ebd8e8c4fbd02cde32554117078e2e35c875bab5c62e00910bd4eecd9bf3c0297230cdb8a870a323f5bf6327c8300eb73ddfe28a38bf05"
   }
 }

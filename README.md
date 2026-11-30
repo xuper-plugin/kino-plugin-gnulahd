@@ -1,10 +1,14 @@
-# Cinemitas (Kino plugin)
+# GnulaHD (Kino plugin)
 
-Películas y series de **cinemitas.org** para [Kino](https://github.com/kinotvapp/kino-light).
+Películas, series y anime de **gnulahd.ws** para [Kino](https://github.com/kinotvapp/kino-light).
 
-Construido sobre la plantilla **channel-kit** (misma base que VerPelis). Resuelve los
+Construido sobre la plantilla **channel-kit** (misma base que Cinemitas). Resuelve los
 servidores de video con el plugin **[Kino Resolver](https://github.com/xuper-plugin/kino-plugin-kino-resolver)**
 (se instala solo la primera vez).
 
-- Catálogo de películas y series por géneros, con tabs y buscador.
-- Reproducción vía el resolver (inline + navegador para hosters con gate JS).
+- Catálogo de películas, series y anime por géneros, con tabs y buscador.
+- Series con temporadas y episodios.
+- Reproducción vía el resolver (dropload, supervideo, doodstream, mixdrop…).
+
+El scraper (`src/site.js`) lee los listados Next.js del sitio y hace el *token dance* del
+reproductor `playlatinsrc.co` para obtener los enlaces finales de cada servidor.

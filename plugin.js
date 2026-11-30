@@ -345,27 +345,195 @@ __export(site_exports, {
   search: () => search,
   seasons: () => seasons
 });
+
+// src/kit/scrape.js
+function pyPattern(patron) {
+  let p = String(patron);
+  let flags = "gs";
+  p = p.replace(/\(\?([aiLmsux]+)\)/g, (_, f) => {
+    if (f.includes("i") && !flags.includes("i")) flags += "i";
+    if (f.includes("m") && !flags.includes("m")) flags += "m";
+    return "";
+  });
+  p = p.replace(/\(\?P<([^>]+)>/g, "(?<$1>").replace(/\(\?P=([^)]+)\)/g, "\\k<$1>");
+  return new RegExp(p, flags);
+}
+function findall(patron, text) {
+  const re = pyPattern(patron);
+  const out = [];
+  for (const m of String(text).matchAll(re)) {
+    if (m.length === 1) out.push(m[0]);
+    else if (m.length === 2) out.push(m[1] ?? "");
+    else out.push(m.slice(1).map((g) => g ?? ""));
+  }
+  return out;
+}
+var single = (d, p, i = 0) => {
+  try {
+    const v = findall(p, d)[i];
+    return v === void 0 ? "" : v;
+  } catch {
+    return "";
+  }
+};
+var multi = (d, p) => {
+  try {
+    return findall(p, d);
+  } catch {
+    return [];
+  }
+};
+var NAMED_ENTITIES = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " ", ndash: "–", mdash: "—", hellip: "…", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", iexcl: "¡", iquest: "¿", laquo: "«", raquo: "»", aacute: "á", eacute: "é", iacute: "í", oacute: "ó", uacute: "ú", ntilde: "ñ", Aacute: "Á", Eacute: "É", Iacute: "Í", Oacute: "Ó", Uacute: "Ú", Ntilde: "Ñ", uuml: "ü" };
+var codePoint = (c, m) => c > 0 && c <= 1114111 ? String.fromCodePoint(c) : m;
+var clean = (t) => String(t).replace(/&#([0-9]{1,7});/g, (m, n) => codePoint(Number(n), m)).replace(/&#x([0-9a-f]{1,6});/gi, (m, h) => codePoint(parseInt(h, 16), m)).replace(/&([a-z]+);/gi, (m, k) => NAMED_ENTITIES[k] ?? m).replace(/\s+/g, " ").trim();
+async function dl(url, post = null, headers = null) {
+  const r = await kino.fetch(url, { method: post ? "POST" : "GET", body: post ? { form: post } : void 0, headers: headers || void 0 });
+  return typeof r.text === "function" ? await r.text() : "";
+}
+
+// src/site.js
 var HOST = "https://gnulahd.ws/";
 var NAME = "GnulaHD";
-async function search(_q) {
-  return [];
+var PLAYER = "https://playlatinsrc.co";
+var UA = "Mozilla/5.0 (Linux; Android 11; Redmi Note 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
+var BASE_HDRS = {
+  "User-Agent": UA,
+  "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,*/*;q=0.8",
+  "Accept-Language": "es-419,es;q=0.9,en;q=0.5"
+};
+var gget = (url, extra) => dl(url, null, { ...BASE_HDRS, Referer: HOST, ...extra || {} });
+async function jpost(url, obj, extra) {
+  const r = await kino.fetch(url, { method: "POST", body: { json: obj }, headers: { ...BASE_HDRS, ...extra || {} } });
+  return typeof r.text === "function" ? await r.text() : "";
 }
-async function listPage(_url) {
-  return [];
+var abs = (href) => /^https?:\/\//.test(href) ? href : HOST.replace(/\/$/, "") + href;
+function parseCards(html) {
+  const out = [];
+  for (const block of multi(html, '<a class="cv"(.*?)</a>')) {
+    const href = single(block, 'href="(/ver/[^"]+)"');
+    const title = clean(single(block, 'title="([^"]*)"'));
+    if (!href || !title) continue;
+    const thumb = single(block, '<img[^>]+src="([^"]+)"');
+    const cvm = clean(single(block, 'class="cv-m">([^<]*)<'));
+    const type = /temporada/i.test(cvm) ? "tvshow" : "movie";
+    const year = (cvm.match(/\d{4}/) || [""])[0];
+    out.push({ url: abs(href), title, thumb, year, type });
+  }
+  return out;
 }
-async function catalog(_kind) {
-  return [];
+function normPage(url) {
+  const m = String(url).match(/^(.*?)\/?page\/(\d+)\/?$/);
+  if (!m) return url;
+  const base = m[1], n = Number(m[2]);
+  if (n <= 1) return base;
+  return base + (base.includes("?") ? "&" : "?") + "page=" + n;
 }
-async function seasons(_url) {
-  return [];
+async function listPage(url) {
+  return parseCards(await gget(normPage(url)));
 }
-async function episodesOf(_url, _season) {
-  return [];
+async function search(q) {
+  return parseCards(await gget(HOST + "buscar?q=" + encodeURIComponent(String(q || ""))));
 }
-async function findvideos(_url) {
-  return [];
+var HOME_ROWS = [
+  { id: "estrenos", title: "Estrenos", titleEn: "New releases", genre: "peliculas", urls: [HOST + "ver/peliculas"] },
+  { id: "series", title: "Series recientes", titleEn: "Recent series", genre: "series", urls: [HOST + "ver/series"] },
+  { id: "anime", title: "Anime", titleEn: "Anime", genre: "anime", urls: [HOST + "ver/anime"] },
+  { id: "accion", title: "Acción", titleEn: "Action", genre: "peliculas", urls: [HOST + "genero/accion"] },
+  { id: "terror", title: "Terror", titleEn: "Horror", genre: "peliculas", urls: [HOST + "genero/terror"] }
+];
+var GENRES = [
+  ["accion", "Acción"],
+  ["comedia", "Comedia"],
+  ["terror", "Terror"],
+  ["drama", "Drama"],
+  ["ciencia-ficcion", "Ciencia ficción"],
+  ["animacion", "Animación"],
+  ["romance", "Romance"],
+  ["aventura", "Aventura"]
+];
+async function catalog(kind) {
+  const base = kind === "tvshow" ? "ver/series" : kind === "anime" ? "ver/anime" : kind === "popular" ? "explorar?sort=reciente" : "ver/peliculas";
+  const recentTitle = kind === "tvshow" ? "Series recientes" : kind === "anime" ? "Anime reciente" : kind === "popular" ? "Populares" : "Estrenos";
+  const rows = [];
+  try {
+    const items = await listPage(HOST + base);
+    if (items.length) rows.push({ title: recentTitle, url: HOST + base, items });
+  } catch {
+  }
+  if (kind === "movie" || kind === "tvshow") {
+    const genreRows = await Promise.all(GENRES.slice(0, 6).map(async ([slug2, label]) => {
+      try {
+        const items = await listPage(HOST + "genero/" + slug2);
+        return items.length ? { title: label, url: HOST + "genero/" + slug2, items } : null;
+      } catch {
+        return null;
+      }
+    }));
+    for (const r of genreRows) if (r) rows.push(r);
+  }
+  return rows;
 }
-var HOME_ROWS = [];
+async function seasons(url) {
+  const html = await gget(url);
+  const ses = [...new Set(multi(html, 'data-gn-ep="(\\d+):\\d+"'))];
+  return (ses.length ? ses : ["1"]).map((s) => ({ season: String(s) }));
+}
+async function episodesOf(url, season) {
+  const html = await gget(url);
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const [href, s, e] of multi(html, 'href="([^"]+/temporada-(\\d+)/episodio-(\\d+))"')) {
+    if (String(s) !== String(season)) continue;
+    const key = s + ":" + e;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ url: abs(href), season: s, epis: e, title: "T" + s + " · E" + e });
+  }
+  out.sort((a, b) => Number(a.epis) - Number(b.epis));
+  return out;
+}
+var mapLang = (v) => {
+  const s = String(v || "").toLowerCase();
+  return /lat/.test(s) ? "Lat" : /cast|españ|espa/.test(s) ? "Esp" : /sub|vose/.test(s) ? "Vose" : "?";
+};
+async function findvideos(url) {
+  const epm = String(url).match(/\/temporada-(\d+)\/episodio-(\d+)/);
+  const season = epm ? Number(epm[1]) : null;
+  const episode = epm ? Number(epm[2]) : null;
+  let html = await gget(url);
+  let embed = single(html, '"embedUrl":\\s*"([^"]+)"');
+  if (!embed && epm) {
+    const baseDetail = String(url).replace(/\/temporada-\d+\/episodio-\d+.*$/, "");
+    html = await gget(baseDetail);
+    embed = single(html, '"embedUrl":\\s*"([^"]+)"');
+  }
+  if (!embed) return [];
+  embed = embed.replace(/\\\//g, "/");
+  const id = (embed.match(/(tt\d+)/) || [])[1];
+  if (!id) return [];
+  const type = /\/serial\//.test(embed) ? "tv" : "movie";
+  const player = await gget(embed, { Referer: HOST });
+  const token = single(player, 'token:\\s*"([^"]+)"');
+  if (!token) return [];
+  const payload = type === "tv" ? { type: "tv", id, token, season: season || 1, episode: episode || 1 } : { type: "movie", id, token };
+  const raw = await jpost(PLAYER + "/api/embed-links", payload, { Referer: embed, Origin: PLAYER });
+  let data = null;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  let sources = [], serieLang = "";
+  if (type === "tv" && data && data.tv) {
+    serieLang = data.tv.version || "";
+    const se = (data.tv.seasons || []).find((s) => Number(s.season_number) === (season || 1));
+    const ep = se && (se.episodes || []).find((e) => Number(e.episode_number) === (episode || 1));
+    sources = ep && ep.sources || [];
+  } else {
+    sources = data && data.sources || [];
+  }
+  return sources.filter((s) => s && s.url && /^https?:\/\//.test(s.url)).map((s) => ({ url: String(s.url), lang: mapLang(s.version || serieLang) }));
+}
 
 // src/std/model.js
 var MAX_SLIDES = 5;

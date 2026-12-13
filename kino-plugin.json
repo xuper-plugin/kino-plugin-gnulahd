@@ -1,9 +1,9 @@
 {
   "id": "gnulahdx",
   "name": "GnulaHD",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "telemetry": true,
-  "apiVersion": 30,
+  "apiVersion": 31,
   "entry": "plugin.js",
   "icon": "icon.png",
   "description": "Películas, series y anime de gnulahd.ws. Resuelve los hosters con el plugin Kino Resolver.",
@@ -94,6 +94,9 @@
   },
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "6dfbcbc0e514678e3b4279b0f452a37abcc7797a4c27eced5d35e7158064bd3e485657874548523f5799f379dec132976c67b2be58882b2cf75d2f6fb3d27109"
-  }
+    "value": "76de789fbec3166e11dd3dda03a95eea5bac3b85f02270dcf473347a90836a65b6ab63c53813935604fadf3e9a9773a14e63e89806461faa19202a31f2f82409"
+  },
+  "bundles": [
+    "xuper-plugin/kino-plugin-kino-resolver"
+  ]
 }

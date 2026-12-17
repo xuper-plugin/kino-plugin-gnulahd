@@ -22,6 +22,16 @@ async function jpost(url, obj, extra) {
 
 const abs = (href) => (/^https?:\/\//.test(href) ? href : HOST.replace(/\/$/, "") + href);
 
+// Año del título: el del chip de la card (películas: "2026") o, si no, el del slug ("street-fighter-2026-online").
+// Solo 1900..año que viene, y el del slug nunca si el propio título trae ese número ("November 1963", "Blade Runner 2099").
+const yearOk = (y) => { const n = Number(y); return n >= 1900 && n <= new Date().getFullYear() + 1; };
+export function yearOf(chip, href, title) {
+  const c = /^\s*(\d{4})\s*$/.exec(chip || "");
+  if (c && yearOk(c[1])) return c[1];
+  const m = /-((?:19|20)\d\d)-online$/.exec(String(href || ""));
+  return m && yearOk(m[1]) && !String(title || "").includes(m[1]) ? m[1] : "";
+}
+
 // Una card del grid: <a class="cv" href="/ver/{slug}-online" title="..." ...><img src="poster" .../>...<div class="cv-m">{año|N Temporada}</div></a>
 function parseCards(html) {
   const out = [];
@@ -32,7 +42,7 @@ function parseCards(html) {
     const thumb = single(block, '<img[^>]+src="([^"]+)"');
     const cvm = clean(single(block, 'class="cv-m">([^<]*)<'));
     const type = /temporada/i.test(cvm) ? "tvshow" : "movie";
-    const year = (cvm.match(/\d{4}/) || [""])[0];
+    const year = yearOf(cvm, href, title);
     out.push({ url: abs(href), title, thumb, year, type });
   }
   return out;

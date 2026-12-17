@@ -124,7 +124,7 @@ function channel(site) {
   function mapItem(it) {
     const item = { id: slug(it.url), ref: (it.type === "tvshow" ? "s|" : "m|") + it.url, title: it.title, kind: it.type === "tvshow" ? "series" : "movie" };
     const y = Number(it.year);
-    if (y) item.year = y;
+    if (y) item.year = String(y);
     if (it.thumb) item.poster = it.thumb;
     return item;
   }
@@ -343,7 +343,8 @@ __export(site_exports, {
   findvideos: () => findvideos,
   listPage: () => listPage,
   search: () => search,
-  seasons: () => seasons
+  seasons: () => seasons,
+  yearOf: () => yearOf
 });
 
 // src/kit/scrape.js
@@ -407,6 +408,16 @@ async function jpost(url, obj, extra) {
   return typeof r.text === "function" ? await r.text() : "";
 }
 var abs = (href) => /^https?:\/\//.test(href) ? href : HOST.replace(/\/$/, "") + href;
+var yearOk = (y) => {
+  const n = Number(y);
+  return n >= 1900 && n <= (/* @__PURE__ */ new Date()).getFullYear() + 1;
+};
+function yearOf(chip, href, title) {
+  const c = /^\s*(\d{4})\s*$/.exec(chip || "");
+  if (c && yearOk(c[1])) return c[1];
+  const m = /-((?:19|20)\d\d)-online$/.exec(String(href || ""));
+  return m && yearOk(m[1]) && !String(title || "").includes(m[1]) ? m[1] : "";
+}
 function parseCards(html) {
   const out = [];
   for (const block of multi(html, '<a class="cv"(.*?)</a>')) {
@@ -416,7 +427,7 @@ function parseCards(html) {
     const thumb = single(block, '<img[^>]+src="([^"]+)"');
     const cvm = clean(single(block, 'class="cv-m">([^<]*)<'));
     const type = /temporada/i.test(cvm) ? "tvshow" : "movie";
-    const year = (cvm.match(/\d{4}/) || [""])[0];
+    const year = yearOf(cvm, href, title);
     out.push({ url: abs(href), title, thumb, year, type });
   }
   return out;

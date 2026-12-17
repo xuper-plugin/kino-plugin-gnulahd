@@ -161,3 +161,15 @@ test("screen rows carry an l| ref only for the site's own listing; browse refuse
   }
   assert.equal(asked.length, 1);
 });
+
+test("year: the card chip, else the slug's year unless the title carries that number; always a string", async () => {
+  const { yearOf } = await import("../src/site.js");
+  assert.equal(yearOf("2026", "/ver/street-fighter-2026-online", "Street Fighter"), "2026");
+  assert.equal(yearOf("1 Temporada", "/ver/la-novia-2025-online", "La novia"), "2025");
+  assert.equal(yearOf("2026", "/ver/november-1963-online", "November 1963"), "2026");
+  assert.equal(yearOf("1 Temporada", "/ver/blade-runner-2099-online", "Blade Runner 2099"), "");
+  assert.equal(yearOf("1 Temporada", "/ver/os-crentes-online", "Os Crentes"), "");
+  const it = channel({ ...site, search: async () => [{ url: "https://x.example/a", title: "A", type: "movie", year: "2026" }] });
+  globalThis.kino = kinoWith("en");
+  assert.equal((await it.search({ q: "a" }))[0].year, "2026");
+});

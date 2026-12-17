@@ -74,7 +74,7 @@ export function channel(site) {
 
   function mapItem(it) {
     const item = { id: slug(it.url), ref: (it.type === "tvshow" ? "s|" : "m|") + it.url, title: it.title, kind: it.type === "tvshow" ? "series" : "movie" };
-    const y = Number(it.year); if (y) item.year = y;
+    const y = Number(it.year); if (y) item.year = String(y); // Kino keeps only a string year
     if (it.thumb) item.poster = it.thumb;
     return item;
   }

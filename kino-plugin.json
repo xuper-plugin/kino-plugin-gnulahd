@@ -1,7 +1,7 @@
 {
   "id": "gnulahdx",
   "name": "GnulaHD",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "telemetry": true,
   "apiVersion": 31,
   "entry": "plugin.js",
@@ -94,7 +94,7 @@
   },
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "76de789fbec3166e11dd3dda03a95eea5bac3b85f02270dcf473347a90836a65b6ab63c53813935604fadf3e9a9773a14e63e89806461faa19202a31f2f82409"
+    "value": "a6a380f413076badc1f6dc51a29313a42a5d0fd467b7059a2033108561e3c9b1878ddca0929e5be93001b2442e9bd67333337edb2d6d75cc8b8ec124619f2108"
   },
   "bundles": [
     "xuper-plugin/kino-plugin-kino-resolver"

@@ -67,6 +67,18 @@ const MAX_PAGE = 500;
 /** Page [n] of a WordPress listing [url]: the url itself for page 1, else `<url>/page/<n>/`. */
 const pageUrl = (url, n) => (n > 1 ? String(url).replace(/\/*$/, "/") + "page/" + n + "/" : url);
 
+// IMDb id learned when a title opens (its episodes / its player page), kept 30 days by ref and put on every item of that ref.
+const IDS_MS = 30 * 24 * 3600 * 1000;
+const idsKey = (ref) => "ids:" + ref;
+const validIds = (v) => (v && /^tt\d{5,10}$/.test(v.imdb || "") ? { imdb: v.imdb } : null);
+function rememberIds(ref, ids) {
+  const v = validIds(ids);
+  if (v) try { kino.storage.set(idsKey(ref), JSON.stringify(v), { ttlMs: IDS_MS }); } catch (_) { /* a nicety */ }
+}
+function learnedIds(ref) {
+  try { return validIds(JSON.parse(kino.storage.get(idsKey(ref)) || "null")); } catch (_) { return null; }
+}
+
 export function channel(site) {
   const name = site.NAME || "este sitio";
   /** True for a listing page of the site itself (an https url under site.HOST): the only urls a "Ver más" ref may carry. */
@@ -76,6 +88,7 @@ export function channel(site) {
     const item = { id: slug(it.url), ref: (it.type === "tvshow" ? "s|" : "m|") + it.url, title: it.title, kind: it.type === "tvshow" ? "series" : "movie" };
     const y = Number(it.year); if (y) item.year = String(y); // Kino keeps only a string year
     if (it.thumb) item.poster = it.thumb;
+    const ids = learnedIds(item.ref); if (ids) item.ids = ids;
     return item;
   }
   const doSearch = async (q) => ((await site.search(String(q || ""))) || []).map(mapItem);
@@ -101,7 +114,7 @@ export function channel(site) {
       if (!site.seasons || !site.episodesOf) throw kino.error("not_found", "this site has no episodes");
       const url = String(ref).slice(2);
       const eps = [];
-      for (const t of (await site.seasons(url)) || []) {
+      for (const t of (await site.seasons(url, (ids) => rememberIds(String(ref), ids))) || []) {
         for (const e of (await site.episodesOf(url, t.season)) || []) {
           const ep = { season: Number(e.season) || 1, number: Number(e.epis) || 0, ref: "e|" + e.url };
           if (e.title) ep.title = e.title;
@@ -125,7 +138,7 @@ export function channel(site) {
       const cut = m[1] === "x" ? m[2].indexOf("|") : -1;
       const one = cut >= 0 && m[2].slice(cut + 1).startsWith("https://") ? [null, m[2].slice(0, cut), m[2].slice(cut + 1)] : null;
       if (m[1] === "x" && !one) throw kino.error("not_found", "bad ref: " + String(ref).slice(0, 80));
-      const embeds = one ? [{ url: one[2], lang: one[1] }] : await site.findvideos(m[2]);
+      const embeds = one ? [{ url: one[2], lang: one[1] }] : await site.findvideos(m[2], (ids) => rememberIds(String(ref), ids));
       if (!embeds || !embeds.length) throw kino.error("not_found", "no embeds", { userMessage: say("Sin enlaces disponibles", "No links available") });
       const labelOf = (lang, server) => ((LANG[lang] || lang || "") + (server ? " · " + server : "")).trim().slice(0, 48);
       const toStreams = (got, lang) => {

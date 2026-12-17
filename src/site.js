@@ -98,9 +98,19 @@ export async function catalog(kind) {
   return rows;
 }
 
+// El embedUrl del detalle ("https://playlatinsrc.co/movie/tt0133093" | ".../serial/tt0903747") trae el id de IMDb: solo si el
+// tipo de la ruta coincide con el del título (movie ↔ movie, serial ↔ serie). Nunca el data-id de las cards (numeración propia).
+export function idsOf(html, kind) {
+  const embed = (single(html, '"embedUrl":\\s*"([^"]+)"') || "").replace(/\\\//g, "/");
+  const m = /\/(movie|serial)\/(tt\d{5,10})(?:[/?#]|$)/.exec(embed);
+  return m && m[1] === (kind === "tvshow" ? "serial" : "movie") ? { imdb: m[2] } : null;
+}
+
 // Series: los episodios son <a href=".../temporada-S/episodio-E" data-gn-ep="S:E">.
-export async function seasons(url) {
+export async function seasons(url, learn) {
   const html = await gget(url);
+  const ids = idsOf(html, "tvshow");
+  if (ids && learn) learn(ids);
   const ses = [...new Set(multi(html, 'data-gn-ep="(\\d+):\\d+"'))];
   return (ses.length ? ses : ["1"]).map((s) => ({ season: String(s) }));
 }
@@ -126,7 +136,7 @@ const mapLang = (v) => {
 };
 
 // Resuelve los hosts finales de un título (peli o episodio) vía el token dance de playlatinsrc.
-export async function findvideos(url) {
+export async function findvideos(url, learn) {
   const epm = String(url).match(/\/temporada-(\d+)\/episodio-(\d+)/);
   const season = epm ? Number(epm[1]) : null;
   const episode = epm ? Number(epm[2]) : null;
@@ -139,6 +149,7 @@ export async function findvideos(url) {
     embed = single(html, '"embedUrl":\\s*"([^"]+)"');
   }
   if (!embed) return [];
+  if (!epm && learn) { const ids = idsOf(html, "movie"); if (ids) learn(ids); }
   embed = embed.replace(/\\\//g, "/");
   const id = (embed.match(/(tt\d+)/) || [])[1];
   if (!id) return [];

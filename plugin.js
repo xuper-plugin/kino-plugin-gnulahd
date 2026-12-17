@@ -118,6 +118,23 @@ function noteServer(id, ok) {
 var say = (es, en) => String(globalThis.kino && kino.lang || "").toLowerCase().startsWith("es") ? es : en;
 var MAX_PAGE = 500;
 var pageUrl = (url, n) => n > 1 ? String(url).replace(/\/*$/, "/") + "page/" + n + "/" : url;
+var IDS_MS = 30 * 24 * 3600 * 1e3;
+var idsKey = (ref) => "ids:" + ref;
+var validIds = (v) => v && /^tt\d{5,10}$/.test(v.imdb || "") ? { imdb: v.imdb } : null;
+function rememberIds(ref, ids) {
+  const v = validIds(ids);
+  if (v) try {
+    kino.storage.set(idsKey(ref), JSON.stringify(v), { ttlMs: IDS_MS });
+  } catch (_) {
+  }
+}
+function learnedIds(ref) {
+  try {
+    return validIds(JSON.parse(kino.storage.get(idsKey(ref)) || "null"));
+  } catch (_) {
+    return null;
+  }
+}
 function channel(site) {
   const name = site.NAME || "este sitio";
   const ownListing = (url) => typeof url === "string" && !!site.HOST && url.startsWith(site.HOST) && url.length > site.HOST.length && !/[?#]|\.\./.test(url);
@@ -126,6 +143,8 @@ function channel(site) {
     const y = Number(it.year);
     if (y) item.year = String(y);
     if (it.thumb) item.poster = it.thumb;
+    const ids = learnedIds(item.ref);
+    if (ids) item.ids = ids;
     return item;
   }
   const doSearch = async (q) => (await site.search(String(q || "")) || []).map(mapItem);
@@ -152,7 +171,7 @@ function channel(site) {
       if (!site.seasons || !site.episodesOf) throw kino.error("not_found", "this site has no episodes");
       const url = String(ref).slice(2);
       const eps = [];
-      for (const t of await site.seasons(url) || []) {
+      for (const t of await site.seasons(url, (ids) => rememberIds(String(ref), ids)) || []) {
         for (const e of await site.episodesOf(url, t.season) || []) {
           const ep = { season: Number(e.season) || 1, number: Number(e.epis) || 0, ref: "e|" + e.url };
           if (e.title) ep.title = e.title;
@@ -176,7 +195,7 @@ function channel(site) {
       const cut = m[1] === "x" ? m[2].indexOf("|") : -1;
       const one = cut >= 0 && m[2].slice(cut + 1).startsWith("https://") ? [null, m[2].slice(0, cut), m[2].slice(cut + 1)] : null;
       if (m[1] === "x" && !one) throw kino.error("not_found", "bad ref: " + String(ref).slice(0, 80));
-      const embeds = one ? [{ url: one[2], lang: one[1] }] : await site.findvideos(m[2]);
+      const embeds = one ? [{ url: one[2], lang: one[1] }] : await site.findvideos(m[2], (ids) => rememberIds(String(ref), ids));
       if (!embeds || !embeds.length) throw kino.error("not_found", "no embeds", { userMessage: say("Sin enlaces disponibles", "No links available") });
       const labelOf = (lang, server) => ((LANG[lang] || lang || "") + (server ? " · " + server : "")).trim().slice(0, 48);
       const toStreams = (got, lang) => {
@@ -341,6 +360,7 @@ __export(site_exports, {
   catalog: () => catalog,
   episodesOf: () => episodesOf,
   findvideos: () => findvideos,
+  idsOf: () => idsOf,
   listPage: () => listPage,
   search: () => search,
   seasons: () => seasons,
@@ -484,8 +504,15 @@ async function catalog(kind) {
   }
   return rows;
 }
-async function seasons(url) {
+function idsOf(html, kind) {
+  const embed = (single(html, '"embedUrl":\\s*"([^"]+)"') || "").replace(/\\\//g, "/");
+  const m = /\/(movie|serial)\/(tt\d{5,10})(?:[/?#]|$)/.exec(embed);
+  return m && m[1] === (kind === "tvshow" ? "serial" : "movie") ? { imdb: m[2] } : null;
+}
+async function seasons(url, learn) {
   const html = await gget(url);
+  const ids = idsOf(html, "tvshow");
+  if (ids && learn) learn(ids);
   const ses = [...new Set(multi(html, 'data-gn-ep="(\\d+):\\d+"'))];
   return (ses.length ? ses : ["1"]).map((s) => ({ season: String(s) }));
 }
@@ -507,7 +534,7 @@ var mapLang = (v) => {
   const s = String(v || "").toLowerCase();
   return /lat/.test(s) ? "Lat" : /cast|españ|espa/.test(s) ? "Esp" : /sub|vose/.test(s) ? "Vose" : "?";
 };
-async function findvideos(url) {
+async function findvideos(url, learn) {
   const epm = String(url).match(/\/temporada-(\d+)\/episodio-(\d+)/);
   const season = epm ? Number(epm[1]) : null;
   const episode = epm ? Number(epm[2]) : null;
@@ -519,6 +546,10 @@ async function findvideos(url) {
     embed = single(html, '"embedUrl":\\s*"([^"]+)"');
   }
   if (!embed) return [];
+  if (!epm && learn) {
+    const ids = idsOf(html, "movie");
+    if (ids) learn(ids);
+  }
   embed = embed.replace(/\\\//g, "/");
   const id = (embed.match(/(tt\d+)/) || [])[1];
   if (!id) return [];

@@ -173,3 +173,27 @@ test("year: the card chip, else the slug's year unless the title carries that nu
   globalThis.kino = kinoWith("en");
   assert.equal((await it.search({ q: "a" }))[0].year, "2026");
 });
+
+// IMDb id learned on open: the detail page's JSON-LD embedUrl (trimmed real markup), only when the path kind matches the title.
+const LD = (path) => `<script type="application/ld+json">{"@type":"VideoObject","name":"X","embedUrl":"https:\\/\\/playlatinsrc.co\\/${path}"}</script>`;
+test("idsOf: the tt of the embedUrl when the kind matches; none without it or with the wrong kind", async () => {
+  const { idsOf } = await import("../src/site.js");
+  assert.deepEqual(idsOf(LD("movie/tt0133093"), "movie"), { imdb: "tt0133093" });
+  assert.deepEqual(idsOf(LD("serial/tt0903747"), "tvshow"), { imdb: "tt0903747" });
+  assert.equal(idsOf("<html>sin json-ld</html>", "movie"), null);
+  assert.equal(idsOf(LD("serial/tt0903747"), "movie"), null);
+  assert.equal(idsOf(LD("movie/tt0133093"), "tvshow"), null);
+});
+
+test("a learned id (opening the series) shows up on a later list item with the same ref, not on another", async () => {
+  const store = new Map();
+  globalThis.kino = { ...kinoWith("es-CO"), storage: { get: (k) => store.get(k) ?? null, set: (k, v) => { store.set(k, v); } } };
+  const a = { url: "https://x.example/ver/bb-online", title: "BB", type: "tvshow" }, b = { url: "https://x.example/ver/other-online", title: "O", type: "tvshow" };
+  const ch = channel({ ...site, search: async () => [a, b], seasons: async (u, learn) => { learn({ imdb: "tt0903747" }); return [{ season: "1" }]; },
+    episodesOf: async () => [{ url: "https://x.example/ver/bb-online/temporada-1/episodio-1", season: "1", epis: "1" }] });
+  assert.equal((await ch.search({ q: "bb" }))[0].ids, undefined);
+  await ch.episodes("s|" + a.url);
+  const [ia, ib] = await ch.search({ q: "bb" });
+  assert.deepEqual(ia.ids, { imdb: "tt0903747" });
+  assert.equal(ib.ids, undefined);
+});
